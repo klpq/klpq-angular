@@ -12,6 +12,7 @@ import {
 import { savedChannels, useChannels, useChannelStats } from '../../data/hooks';
 import { Eye, Snow, useClock } from '../../design/ui';
 import { Exchange } from '../../exchange/Exchange';
+import { sound } from '../waiting/sound';
 import { useStreamPlayer } from './useStreamPlayer';
 
 const FRAME = 'sm:w-[min(100%,calc((100dvh-170px)*16/9))]';
@@ -339,6 +340,9 @@ export default function Screening() {
     localStorage.setItem('token', token);
     navigate('/', { replace: true });
   }, [token, navigate]);
+
+  // The only thing allowed to make sound on this page is the stream.
+  useEffect(() => sound.scene(null), []);
 
   useEffect(() => {
     savedChannels.visit(channel);

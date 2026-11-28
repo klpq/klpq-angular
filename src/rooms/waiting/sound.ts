@@ -1,5 +1,7 @@
 // Sound for the dial and the Waiting Room. On unless the visitor turned it
-// off. Never used on a stream page: `sound.scene(null)` silences everything.
+// off. A stream page makes no sound of its own, ever: `sound.scene(null)`
+// does not mute this engine, it destroys it, so nothing is left that could
+// play. It is built again the next time the dial or the room asks for it.
 //
 // Browsers only let a page make noise after the visitor has touched it, so
 // the context is created straight away and resumed on the first key or click.
@@ -21,6 +23,7 @@ let whistleGain: GainNode | null = null;
 let bed: HTMLAudioElement | null = null;
 let scene: Scene = null;
 let wanted = localStorage.getItem(WANTED_KEY) !== '0';
+let listening = false;
 
 function noiseBuffer(ctx: AudioContext, seconds: number) {
   const buffer = ctx.createBuffer(
@@ -105,16 +108,40 @@ function build() {
   bed.loop = true;
   bed.volume = 0.3;
 
-  const wake = () => {
-    if (context?.state === 'suspended' && wanted && scene) context.resume();
-    apply();
-  };
-  window.addEventListener('pointerdown', wake, { capture: true });
-  window.addEventListener('keydown', wake, { capture: true });
+  if (!listening) {
+    listening = true;
+    const wake = () => {
+      if (context?.state === 'suspended' && wanted && scene) context.resume();
+      apply();
+    };
+    window.addEventListener('pointerdown', wake, { capture: true });
+    window.addEventListener('keydown', wake, { capture: true });
+  }
+}
+
+/** Stop everything and throw the engine away. Nothing survives this. */
+function destroy() {
+  window.speechSynthesis?.cancel();
+  if (bed) {
+    bed.pause();
+    bed.removeAttribute('src');
+    bed.load();
+    bed = null;
+  }
+  context?.close().catch(() => {});
+  context = null;
+  master = null;
+  bandBus = null;
+  roomBus = null;
+  staticGain = null;
+  carrierGain = null;
+  whistle = null;
+  whistleGain = null;
 }
 
 /** Bring the buses and the bed in line with the current scene and switch. */
 function apply() {
+  if (scene === null) return destroy();
   if (!context || !bandBus || !roomBus) return;
   const live = wanted && scene !== null;
   const t = context.currentTime;
@@ -123,11 +150,10 @@ function apply() {
   if (live && scene === 'room') bed?.play().catch(() => {});
   else bed?.pause();
   if (live) context.resume().catch(() => {});
-  else if (scene === null) {
-    window.speechSynthesis?.cancel();
-    context.suspend().catch(() => {});
-  }
 }
+
+// while developing, a replaced copy of this file must not keep playing
+if (import.meta.hot) import.meta.hot.dispose(destroy);
 
 export const sound = {
   /** The visitor's switch. Remembered. */

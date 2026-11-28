@@ -411,6 +411,14 @@ function Feed({
     start: true,
     playsInline: true,
   });
+  useEffect(() => {
+    const clip = texture.image as HTMLVideoElement;
+    clip.muted = true;
+    clip.volume = 0;
+    clip.play().catch(() => {});
+    return () => clip.pause();
+  }, [texture]);
+
   return (
     <mesh position={[0, 0, 0.36]}>
       <planeGeometry args={[width, height]} />
