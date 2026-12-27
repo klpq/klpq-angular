@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { createPlayer, type Stop } from './createPlayer';
 
 const VOLUME_KEY = 'streamVolume';
@@ -20,6 +20,7 @@ export function useStreamPlayer(
 ) {
   const [state, setState] = useState<PlayerState>('idle');
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
+  const muted = useRef(false);
 
   useEffect(() => {
     const host = container.current;
@@ -38,6 +39,7 @@ export function useStreamPlayer(
     element.id = 'player';
     element.controls = true;
     element.playsInline = true;
+    element.muted = muted.current;
     element.addEventListener('loadeddata', mark('ready'));
     element.addEventListener('playing', mark('ready'));
     element.addEventListener('error', mark('unavailable'));
@@ -83,6 +85,7 @@ export function useStreamPlayer(
 
     return () => {
       current = false;
+      muted.current = element.muted;
       stop?.();
       host.replaceChildren();
       setVideo(null);

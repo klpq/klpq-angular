@@ -89,9 +89,6 @@ async function createHlsPlayer(
   player.on(Hls.Events.ERROR, (_, error) => {
     if (error.fatal) onError();
   });
-  player.on(Hls.Events.MEDIA_ATTACHED, () => {
-    video.muted = false;
-  });
   player.loadSource(url);
   player.attachMedia(video);
   play(video);

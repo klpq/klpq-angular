@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import clsx from 'clsx';
 import {
@@ -16,6 +16,17 @@ import { sound } from '../waiting/sound';
 import { useStreamPlayer } from './useStreamPlayer';
 
 const FRAME = 'sm:w-[min(100%,calc((100dvh-170px)*16/9))]';
+
+const SHORTCUTS = [
+  ['F', 'Toggle fullscreen'],
+  ['M', 'Toggle mute'],
+  ['↑ / ↓', 'Previous / next channel'],
+  ['1–9', 'Jump to a channel by number'],
+  ['/', 'Open the Exchange'],
+  ['H', 'Back to the Waiting Room'],
+  ['?', 'Show / hide shortcuts'],
+  ['Esc', 'Close dialog / exit fullscreen'],
+];
 
 /** The stream, redrawn tiny and blurred behind the frame. Never read back, never on top. */
 function BiasLight({
@@ -329,6 +340,8 @@ export default function Screening() {
   const [query] = useSearchParams();
   const navigate = useNavigate();
   const container = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const help = useRef<HTMLDialogElement>(null);
   const [attempt, setAttempt] = useState(0);
   const [exchange, setExchange] = useState(false);
   const now = useClock(1000);
@@ -411,6 +424,69 @@ export default function Screening() {
     (entry) => entry.live && entry.name !== channel,
   );
 
+  useLayoutEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        exchange ||
+        event.defaultPrevented ||
+        event.repeat ||
+        event.isComposing ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        (event.target instanceof HTMLElement &&
+          (event.target.isContentEditable ||
+            event.target.closest('input, textarea, select')))
+      )
+        return;
+
+      if (event.key === '?') {
+        event.preventDefault();
+        if (help.current?.open) help.current.close();
+        else help.current?.showModal();
+        return;
+      }
+      if (help.current?.open) return;
+
+      let next: ChannelState | undefined;
+      switch (event.key.toLowerCase()) {
+        case 'f':
+          if (document.fullscreenElement)
+            void document.exitFullscreen().catch(() => {});
+          else if (frame.current?.requestFullscreen)
+            void frame.current.requestFullscreen().catch(() => {});
+          break;
+        case 'm': {
+          const video = container.current?.querySelector('video');
+          if (video) video.muted = !video.muted;
+          break;
+        }
+        case 'h':
+          navigate('/');
+          break;
+        case '/':
+          if (document.fullscreenElement)
+            void document.exitFullscreen().catch(() => {});
+          setExchange(true);
+          break;
+        case 'arrowup':
+          next = channels[(number - 2 + channels.length) % channels.length];
+          break;
+        case 'arrowdown':
+          next = channels[number % channels.length];
+          break;
+        default:
+          if (!/^[1-9]$/.test(event.key)) return;
+          next = channels[Number(event.key) - 1];
+      }
+      event.preventDefault();
+      if (next && next.name !== channel) navigate(`/${next.name}`);
+    };
+
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [channel, channels, number, exchange, navigate]);
+
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-void">
       {/* the room behind the picture: the only place texture is allowed */}
@@ -422,10 +498,10 @@ export default function Screening() {
         <div className="curtain absolute inset-y-0 right-0 w-[9vw] opacity-25 [mask-image:linear-gradient(to_left,#000,transparent)]" />
       </div>
 
-      <header className="relative z-10 flex items-center gap-4 px-4 pt-3 pb-2 sm:px-6 sm:pt-4">
+      <header className="relative z-10 flex items-center gap-1.5 px-4 pt-3 pb-2 sm:gap-4 sm:px-6 sm:pt-4">
         <Link
           to="/"
-          title="Back to the Waiting Room"
+          title="Back to the Waiting Room (H)"
           className="font-card text-2xl tracking-wider text-bone outline-offset-4 hover:text-lodge focus-visible:outline-2 focus-visible:outline-sodium"
         >
           KLPQ
@@ -435,20 +511,32 @@ export default function Screening() {
           {channel}
         </h1>
         {live ? (
-          <span className="flex items-center gap-2 text-[13px] text-lodge">
+          <span className="flex shrink-0 items-center gap-1.5 text-[11px] whitespace-nowrap text-lodge sm:gap-2 sm:text-[13px]">
             <span className="h-2 w-2 animate-flicker rounded-full bg-[#ff2a35] shadow-[0_0_10px_3px_#ff2a35]" />
             <span className="stamp -rotate-2">On air</span>
           </span>
         ) : (
           !stats.isPending && (
-            <span className="stamp text-[13px] text-bone/40">Off air</span>
+            <span className="stamp shrink-0 text-[11px] whitespace-nowrap text-bone/40 sm:text-[13px]">
+              Off air
+            </span>
           )
         )}
         <button
           type="button"
+          onClick={() => help.current?.showModal()}
+          title="Keyboard shortcuts (?)"
+          aria-label="Keyboard shortcuts"
+          aria-haspopup="dialog"
+          className="ml-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-bone/35 font-mono text-lg text-bone/80 outline-offset-4 hover:border-sodium hover:text-sodium focus-visible:outline-2 focus-visible:outline-sodium"
+        >
+          ?
+        </button>
+        <button
+          type="button"
           onClick={() => setExchange(true)}
-          title="Open the Exchange"
-          className="ml-auto shrink-0 outline-offset-4 focus-visible:outline-2 focus-visible:outline-sodium"
+          title="Open the Exchange (/)"
+          className="shrink-0 outline-offset-4 focus-visible:outline-2 focus-visible:outline-sodium"
         >
           <Eye size={54} />
           <span className="sr-only">Open the Exchange</span>
@@ -469,7 +557,10 @@ export default function Screening() {
               video={scene === 'live' ? player.video : null}
               level={Math.min(1, (stream?.bitrate ?? 0) / 8000)}
             />
-            <div className="relative aspect-video overflow-hidden bg-black shadow-[0_0_0_1px_rgb(232_223_200/0.14),0_30px_80px_#000]">
+            <div
+              ref={frame}
+              className="relative aspect-video overflow-hidden bg-black shadow-[0_0_0_1px_rgb(232_223_200/0.14),0_30px_80px_#000] [&:fullscreen]:aspect-auto"
+            >
               {/* the picture; nothing is ever drawn over it while it plays */}
               <div ref={container} className="absolute inset-0" />
               {scene === 'tuning' && <Tuning />}
@@ -567,6 +658,39 @@ export default function Screening() {
           ))}
         </ul>
       </nav>
+      <dialog
+        ref={help}
+        aria-labelledby="shortcut-heading"
+        className="fixed inset-0 m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-md overflow-y-auto border border-void/40 bg-bone p-5 text-void shadow-[6px_6px_0_#a30d14,0_20px_80px_#000] backdrop:bg-black/75 sm:p-7"
+      >
+        <div className="flex items-center justify-between gap-3 border-b border-void/25 pb-3">
+          <h2 id="shortcut-heading" className="font-card text-2xl uppercase">
+            Keyboard shortcuts
+          </h2>
+          <button
+            type="button"
+            onClick={() => help.current?.close()}
+            className="shrink-0 border border-void/40 px-2 py-1 font-mono text-xs hover:bg-void hover:text-bone focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lodge"
+          >
+            Close
+          </button>
+        </div>
+        <dl className="mt-3 font-mono text-xs sm:text-sm">
+          {SHORTCUTS.map(([key, description]) => (
+            <div
+              key={key}
+              className="flex items-center justify-between gap-4 border-b border-void/15 py-2"
+            >
+              <dt>
+                <kbd className="whitespace-nowrap rounded-sm border border-void/30 bg-void/5 px-2 py-0.5 font-mono font-bold">
+                  {key}
+                </kbd>
+              </dt>
+              <dd className="text-right">{description}</dd>
+            </div>
+          ))}
+        </dl>
+      </dialog>
       {exchange && (
         <Exchange
           channels={channels}
