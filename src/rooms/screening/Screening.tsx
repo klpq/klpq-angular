@@ -152,6 +152,7 @@ function Display({
   bitrate,
   qualities,
   selected,
+  onHelp,
 }: {
   number: number;
   channel: string;
@@ -161,6 +162,7 @@ function Display({
   bitrate: number;
   qualities: Quality[];
   selected: string;
+  onHelp: () => void;
 }) {
   const tape = formatTape(seconds);
   const bars = Math.min(14, Math.round((bitrate / 8000) * 14));
@@ -211,29 +213,41 @@ function Display({
           </Readout>
         </>
       )}
-      {qualities.length > 0 && (
-        <div
-          className="ml-auto flex border border-phosphor/40 text-xs"
-          role="group"
-          aria-label="Quality"
+      <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
+        {qualities.length > 0 && (
+          <div
+            className="flex flex-wrap border border-phosphor/40 text-xs"
+            role="group"
+            aria-label="Quality"
+          >
+            {qualities.map((quality) => (
+              <Link
+                key={quality.path}
+                to={quality.path}
+                aria-current={quality.path === selected ? 'true' : undefined}
+                className={clsx(
+                  'px-2.5 py-1 outline-offset-2 focus-visible:outline-2 focus-visible:outline-sodium',
+                  quality.path === selected
+                    ? 'bg-phosphor text-void'
+                    : 'text-phosphor/70 hover:text-phosphor',
+                )}
+              >
+                {quality.label}
+              </Link>
+            ))}
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={onHelp}
+          title="Keyboard shortcuts (?)"
+          aria-label="Keyboard shortcuts"
+          aria-haspopup="dialog"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-bone/35 text-sm text-bone/70 outline-offset-2 hover:border-sodium hover:text-sodium focus-visible:outline-2 focus-visible:outline-sodium"
         >
-          {qualities.map((quality) => (
-            <Link
-              key={quality.path}
-              to={quality.path}
-              aria-current={quality.path === selected ? 'true' : undefined}
-              className={clsx(
-                'px-2.5 py-1 outline-offset-2 focus-visible:outline-2 focus-visible:outline-sodium',
-                quality.path === selected
-                  ? 'bg-phosphor text-void'
-                  : 'text-phosphor/70 hover:text-phosphor',
-              )}
-            >
-              {quality.label}
-            </Link>
-          ))}
-        </div>
-      )}
+          ?
+        </button>
+      </div>
     </div>
   );
 }
@@ -498,7 +512,7 @@ export default function Screening() {
         <div className="curtain absolute inset-y-0 right-0 w-[9vw] opacity-25 [mask-image:linear-gradient(to_left,#000,transparent)]" />
       </div>
 
-      <header className="relative z-10 flex items-center gap-1.5 px-4 pt-3 pb-2 sm:gap-4 sm:px-6 sm:pt-4">
+      <header className="relative z-10 flex items-center gap-4 px-4 pt-3 pb-2 sm:px-6 sm:pt-4">
         <Link
           to="/"
           title="Back to the Waiting Room (H)"
@@ -511,32 +525,20 @@ export default function Screening() {
           {channel}
         </h1>
         {live ? (
-          <span className="flex shrink-0 items-center gap-1.5 text-[11px] whitespace-nowrap text-lodge sm:gap-2 sm:text-[13px]">
+          <span className="flex items-center gap-2 text-[13px] text-lodge">
             <span className="h-2 w-2 animate-flicker rounded-full bg-[#ff2a35] shadow-[0_0_10px_3px_#ff2a35]" />
             <span className="stamp -rotate-2">On air</span>
           </span>
         ) : (
           !stats.isPending && (
-            <span className="stamp shrink-0 text-[11px] whitespace-nowrap text-bone/40 sm:text-[13px]">
-              Off air
-            </span>
+            <span className="stamp text-[13px] text-bone/40">Off air</span>
           )
         )}
         <button
           type="button"
-          onClick={() => help.current?.showModal()}
-          title="Keyboard shortcuts (?)"
-          aria-label="Keyboard shortcuts"
-          aria-haspopup="dialog"
-          className="ml-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-bone/35 font-mono text-lg text-bone/80 outline-offset-4 hover:border-sodium hover:text-sodium focus-visible:outline-2 focus-visible:outline-sodium"
-        >
-          ?
-        </button>
-        <button
-          type="button"
           onClick={() => setExchange(true)}
           title="Open the Exchange (/)"
-          className="shrink-0 outline-offset-4 focus-visible:outline-2 focus-visible:outline-sodium"
+          className="ml-auto shrink-0 outline-offset-4 focus-visible:outline-2 focus-visible:outline-sodium"
         >
           <Eye size={54} />
           <span className="sr-only">Open the Exchange</span>
@@ -581,6 +583,7 @@ export default function Screening() {
               bitrate={stream?.bitrate ?? 0}
               qualities={qualities}
               selected={selected}
+              onHelp={() => help.current?.showModal()}
             />
           </div>
 
